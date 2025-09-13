@@ -1,0 +1,445 @@
+{% extends "base.html" %}
+
+{% block title %}Job Progress - LinkedIn Post Analyzer{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto">
+    <!-- Header -->
+    <div class="mb-8">
+        <h2 class="text-2xl font-bold text-gray-900 mb-2">
+            Job Progress
+        </h2>
+        <p class="text-gray-600">
+            Analyzing: {{ job.company_url }}
+        </p>
+    </div>
+
+    <!-- Job Status Card -->
+    <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+        <div class="flex items-center justify-between mb-4">
+            <h3 class="text-lg font-semibold">Status</h3>
+            <span id="job-status" class="px-3 py-1 rounded-full text-sm font-medium
+                {% if job.status == 'queued' %}bg-yellow-100 text-yellow-800
+                {% elif job.status == 'running' %}bg-blue-100 text-blue-800
+                {% elif job.status == 'succeeded' %}bg-green-100 text-green-800
+                {% elif job.status == 'failed' %}bg-red-100 text-red-800
+                {% endif %}">
+                {{ job.status.title() }}
+            </span>
+        </div>
+        
+        <!-- Progress Bar -->
+        <div class="mb-4">
+            <div class="bg-gray-200 rounded-full h-2">
+                <div id="progress-bar" class="bg-blue-600 h-2 rounded-full transition-all duration-300" style="width: 
+                    {% if job.status == 'queued' %}0%
+                    {% elif job.status == 'running' %}50%
+                    {% elif job.status == 'succeeded' %}100%
+                    {% elif job.status == 'failed' %}100%
+                    {% endif %}"></div>
+            </div>
+        </div>
+
+        <!-- Job Details -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+            <div>
+                <span class="text-gray-500">Job ID:</span>
+                <span class="font-mono">{{ job.id[:8] }}...</span>
+            </div>
+            <div>
+                <span class="text-gray-500">Posts to scrape:</span>
+                <span>{{ job.posts_count }}</span>
+            </div>
+            <div>
+                <span class="text-gray-500">Created:</span>
+                <span>{{ job.created_at|int|timestamp_to_datetime if job.created_at else 'Unknown' }}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Live Log -->
+    <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+        <h3 class="text-lg font-semibold mb-4">Live Progress</h3>
+        <div id="log-container" class="bg-gray-900 text-green-400 p-4 rounded-lg h-64 overflow-y-auto font-mono text-sm">
+            <div id="log-content">
+                <div class="text-gray-500">Connecting to job stream...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Interactive Browser Control (Hidden by default) -->
+    <div id="interactive-browser" class="bg-white rounded-lg shadow-md p-6 mb-6" style="display: none;">
+        <div class="mb-4">
+            <h3 class="text-lg font-semibold text-orange-600 mb-2">
+                🔐 Manual Verification Required
+            </h3>
+            <p id="intervention-reason" class="text-gray-600 mb-4">
+                LinkedIn requires additional verification. Please complete the steps below.
+            </p>
+        </div>
+        
+        <!-- Browser View -->
+        <div class="border border-gray-300 rounded-lg p-4 mb-4 bg-gray-50">
+            <div class="mb-2 flex justify-between items-center">
+                <span class="text-sm text-gray-600">Live Browser View</span>
+                <span id="browser-status" class="text-xs px-2 py-1 bg-green-100 text-green-800 rounded">Connected</span>
+            </div>
+            
+            <!-- Canvas for browser screenshots -->
+            <canvas id="browser-canvas" 
+                    width="800" 
+                    height="600"
+                    class="border border-gray-300 rounded cursor-crosshair bg-white w-full"
+                    style="max-width: 100%; height: auto;">
+            </canvas>
+        </div>
+        
+        <!-- Controls -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            <!-- Text Input -->
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    Type Text (e.g., 2FA code)
+                </label>
+                <div class="flex space-x-2">
+                    <input type="text" 
+                           id="text-input" 
+                           placeholder="Enter text or 2FA code"
+                           class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:ring-blue-500 focus:border-blue-500">
+                    <button onclick="sendText()" 
+                            class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">
+                        Type
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Common Actions -->
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    Quick Actions
+                </label>
+                <div class="flex space-x-2">
+                    <button onclick="sendKey('Enter')" 
+                            class="px-3 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 text-sm">
+                        Enter
+                    </button>
+                    <button onclick="sendKey('Tab')" 
+                            class="px-3 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 text-sm">
+                        Tab
+                    </button>
+                    <button onclick="sendKey('Backspace')" 
+                            class="px-3 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 text-sm">
+                        ←
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Resume/Cancel Actions -->
+        <div class="flex space-x-4 pt-4 border-t border-gray-200">
+            <button onclick="resumeJob()" 
+                    class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded">
+                ✓ Resume Job
+            </button>
+            <button onclick="cancelJob()" 
+                    class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-6 rounded">
+                ✗ Cancel Job
+            </button>
+        </div>
+    </div>
+
+    <!-- Actions -->
+    <div class="flex space-x-4">
+        {% if job.status == 'succeeded' %}
+        <a href="/jobs/{{ job.id }}/results" 
+           class="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded">
+            View Results
+        </a>
+        {% endif %}
+        
+        {% if job.status in ['queued', 'running'] %}
+        <button id="cancel-btn" 
+                class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded">
+            Cancel Job
+        </button>
+        {% endif %}
+        
+        <a href="/" class="bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded">
+            Start New Analysis
+        </a>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const jobId = '{{ job.id }}';
+    const logContent = document.getElementById('log-content');
+    const progressBar = document.getElementById('progress-bar');
+    const jobStatus = document.getElementById('job-status');
+    
+    // Clear initial message
+    logContent.innerHTML = '';
+    
+    // Connect to WebSocket (use wss:// for HTTPS, ws:// for HTTP)
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${protocol}//${window.location.host}/ws/jobs/${jobId}`);
+    
+    ws.onopen = function(event) {
+        addLogMessage('Connected to job stream', 'info');
+    };
+    
+    ws.onmessage = function(event) {
+        const message = JSON.parse(event.data);
+        handleProgressUpdate(message);
+    };
+    
+    ws.onclose = function(event) {
+        addLogMessage('Connection closed', 'info');
+    };
+    
+    ws.onerror = function(error) {
+        addLogMessage('Connection error: ' + error, 'error');
+    };
+    
+    function handleProgressUpdate(message) {
+        const { type, data } = message;
+        
+        // Update log
+        addLogMessage(data.message || 'Progress update', type);
+        
+        // Update progress bar and status
+        updateProgressIndicators(type, data);
+        
+        // Handle job completion
+        if (type === 'job_complete') {
+            setTimeout(() => {
+                window.location.href = `/jobs/${jobId}/results`;
+            }, 2000);
+        } else if (type === 'job_failed') {
+            updateJobStatus('failed', 'bg-red-100 text-red-800');
+        }
+    }
+    
+    function addLogMessage(message, type = 'info') {
+        const timestamp = new Date().toLocaleTimeString();
+        const logEntry = document.createElement('div');
+        logEntry.className = 'mb-1';
+        
+        let color = 'text-green-400';
+        if (type === 'error' || type === 'job_failed') color = 'text-red-400';
+        else if (type === 'warning') color = 'text-yellow-400';
+        else if (type === 'info') color = 'text-blue-400';
+        
+        logEntry.innerHTML = `<span class="text-gray-500">[${timestamp}]</span> <span class="${color}">${message}</span>`;
+        
+        logContent.appendChild(logEntry);
+        logContent.scrollTop = logContent.scrollHeight;
+    }
+    
+    function updateProgressIndicators(type, data) {
+        let progress = 0;
+        
+        // Calculate progress based on step
+        if (type.includes('browser') || type.includes('login')) {
+            progress = 10;
+        } else if (type.includes('navigation')) {
+            progress = 20;
+        } else if (type.includes('scroll') || type.includes('extraction')) {
+            progress = 30 + (data.posts_loaded || 0) * 2; // Up to 70%
+        } else if (type.includes('analysis')) {
+            progress = 80;
+        } else if (type === 'job_complete') {
+            progress = 100;
+            updateJobStatus('succeeded', 'bg-green-100 text-green-800');
+        }
+        
+        progressBar.style.width = Math.min(progress, 100) + '%';
+    }
+    
+    function updateJobStatus(status, className) {
+        jobStatus.textContent = status.charAt(0).toUpperCase() + status.slice(1);
+        jobStatus.className = `px-3 py-1 rounded-full text-sm font-medium ${className}`;
+    }
+    
+    // Cancel button
+    const cancelBtn = document.getElementById('cancel-btn');
+    if (cancelBtn) {
+        cancelBtn.addEventListener('click', async function() {
+            if (confirm('Are you sure you want to cancel this job?')) {
+                try {
+                    const response = await fetch(`/api/jobs/${jobId}`, {
+                        method: 'DELETE'
+                    });
+                    if (response.ok) {
+                        addLogMessage('Job cancelled by user', 'warning');
+                        updateJobStatus('cancelled', 'bg-gray-100 text-gray-800');
+                        cancelBtn.style.display = 'none';
+                    }
+                } catch (error) {
+                    addLogMessage('Failed to cancel job: ' + error.message, 'error');
+                }
+            }
+        });
+    }
+    
+    // Interactive Browser Control Variables
+    let interactiveWs = null;
+    let canvas = null;
+    let ctx = null;
+    let currentViewport = null;
+    
+    // Show Interactive Browser when manual intervention is needed
+    function showInteractiveBrowser(reason) {
+        document.getElementById('intervention-reason').textContent = reason;
+        document.getElementById('interactive-browser').style.display = 'block';
+        
+        // Initialize canvas
+        canvas = document.getElementById('browser-canvas');
+        ctx = canvas.getContext('2d');
+        
+        // Connect to interactive WebSocket
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        interactiveWs = new WebSocket(`${protocol}//${window.location.host}/ws/interactive/${jobId}`);
+        
+        interactiveWs.onopen = function() {
+            document.getElementById('browser-status').textContent = 'Connected';
+            document.getElementById('browser-status').className = 'text-xs px-2 py-1 bg-green-100 text-green-800 rounded';
+        };
+        
+        interactiveWs.onmessage = function(event) {
+            const message = JSON.parse(event.data);
+            handleInteractiveMessage(message);
+        };
+        
+        interactiveWs.onclose = function() {
+            document.getElementById('browser-status').textContent = 'Disconnected';
+            document.getElementById('browser-status').className = 'text-xs px-2 py-1 bg-red-100 text-red-800 rounded';
+        };
+        
+        // Add click listener to canvas
+        canvas.addEventListener('click', handleCanvasClick);
+        
+        addLogMessage('🖥️ Interactive browser opened - you can now complete manual steps', 'info');
+    }
+    
+    function hideInteractiveBrowser() {
+        document.getElementById('interactive-browser').style.display = 'none';
+        if (interactiveWs) {
+            interactiveWs.close();
+            interactiveWs = null;
+        }
+    }
+    
+    function handleInteractiveMessage(message) {
+        if (message.type === 'interactive_frame' && message.data.image) {
+            // Draw screenshot to canvas
+            const img = new Image();
+            img.onload = function() {
+                // Scale image to fit canvas while maintaining aspect ratio
+                const canvasRect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width / img.width;
+                const scaleY = canvas.height / img.height;
+                const scale = Math.min(scaleX, scaleY);
+                
+                const newWidth = img.width * scale;
+                const newHeight = img.height * scale;
+                const offsetX = (canvas.width - newWidth) / 2;
+                const offsetY = (canvas.height - newHeight) / 2;
+                
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, offsetX, offsetY, newWidth, newHeight);
+                
+                // Store viewport info for coordinate mapping
+                currentViewport = {
+                    ...message.data.viewport,
+                    canvasScale: scale,
+                    offsetX: offsetX,
+                    offsetY: offsetY
+                };
+            };
+            img.src = 'data:image/jpeg;base64,' + message.data.image;
+        }
+    }
+    
+    function handleCanvasClick(event) {
+        if (!currentViewport || !interactiveWs) return;
+        
+        const rect = canvas.getBoundingClientRect();
+        const canvasX = event.clientX - rect.left;
+        const canvasY = event.clientY - rect.top;
+        
+        // Convert canvas coordinates to browser coordinates
+        const browserX = (canvasX - currentViewport.offsetX) / currentViewport.canvasScale;
+        const browserY = (canvasY - currentViewport.offsetY) / currentViewport.canvasScale;
+        
+        sendCommand({
+            type: 'click',
+            x: Math.round(browserX),
+            y: Math.round(browserY)
+        });
+    }
+    
+    function sendCommand(command) {
+        if (interactiveWs && interactiveWs.readyState === WebSocket.OPEN) {
+            interactiveWs.send(JSON.stringify(command));
+        }
+    }
+    
+    // Global functions called by buttons
+    window.sendText = function() {
+        const textInput = document.getElementById('text-input');
+        const text = textInput.value.trim();
+        if (text) {
+            sendCommand({
+                type: 'type',
+                text: text
+            });
+            textInput.value = '';
+            addLogMessage(`📝 Typed: ${text}`, 'info');
+        }
+    };
+    
+    window.sendKey = function(key) {
+        sendCommand({
+            type: 'key',
+            key: key
+        });
+        addLogMessage(`⌨️ Pressed: ${key}`, 'info');
+    };
+    
+    window.resumeJob = function() {
+        sendCommand({
+            type: 'resume'
+        });
+        addLogMessage('▶️ Resuming job...', 'info');
+        hideInteractiveBrowser();
+    };
+    
+    window.cancelJob = function() {
+        if (confirm('Are you sure you want to cancel this job?')) {
+            sendCommand({
+                type: 'cancel'
+            });
+            addLogMessage('❌ Job cancelled by user', 'warning');
+            hideInteractiveBrowser();
+        }
+    };
+    
+    // Handle manual intervention in progress updates
+    const originalHandleProgressUpdate = handleProgressUpdate;
+    handleProgressUpdate = function(message) {
+        const { type, data } = message;
+        
+        // Handle manual intervention
+        if (type === 'manual_intervention_required') {
+            showInteractiveBrowser(data.reason || 'Manual verification required');
+        } else if (type === 'interactive_stopped') {
+            hideInteractiveBrowser();
+        }
+        
+        // Call original handler
+        originalHandleProgressUpdate(message);
+    };
+});
+</script>
+{% endblock %}

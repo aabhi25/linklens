@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+
+{% block title %}Home - LinkedIn Post Analyzer{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto">
+    <!-- Header -->
+    <div class="text-center mb-8">
+        <h2 class="text-3xl font-bold text-gray-900 mb-4">
+            Analyze LinkedIn Company Posts
+        </h2>
+        <p class="text-lg text-gray-600">
+            Scrape posts from any LinkedIn company page and get AI-powered content insights and suggestions
+        </p>
+    </div>
+
+    <!-- Preflight Check Panel -->
+    <div class="bg-white rounded-lg shadow-md p-6 mb-6">
+        <h3 class="text-lg font-semibold mb-4 flex items-center">
+            <span class="w-2 h-2 bg-yellow-400 rounded-full mr-3"></span>
+            System Check
+        </h3>
+        <div id="preflight-status" class="text-gray-600">
+            <button 
+                hx-post="/api/preflight" 
+                hx-target="#preflight-status"
+                hx-trigger="click"
+                class="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
+            >
+                Run System Check
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Form -->
+    <div class="bg-white rounded-lg shadow-md p-6">
+        <form id="scraping-form" class="space-y-6">
+            <!-- Company URL -->
+            <div>
+                <label for="company_url" class="block text-sm font-medium text-gray-700">
+                    LinkedIn Company Page URL
+                </label>
+                <input 
+                    type="url" 
+                    id="company_url" 
+                    name="company_url" 
+                    required
+                    placeholder="https://www.linkedin.com/company/microsoft/"
+                    class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                >
+                <p class="mt-1 text-sm text-gray-500">
+                    Enter the full URL of the LinkedIn company page you want to analyze
+                </p>
+            </div>
+
+            <!-- Posts Count -->
+            <div>
+                <label for="posts_count" class="block text-sm font-medium text-gray-700">
+                    Number of Posts to Scrape
+                </label>
+                <select 
+                    id="posts_count" 
+                    name="posts_count"
+                    class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                >
+                    <option value="10">10 posts</option>
+                    <option value="20" selected>20 posts</option>
+                    <option value="30">30 posts</option>
+                    <option value="50">50 posts</option>
+                </select>
+            </div>
+
+            <!-- LinkedIn Credentials -->
+            <div class="border-t pt-6">
+                <h4 class="text-lg font-medium text-gray-900 mb-4">LinkedIn Authentication</h4>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label for="email" class="block text-sm font-medium text-gray-700">
+                            Email
+                        </label>
+                        <input 
+                            type="email" 
+                            id="email" 
+                            name="email" 
+                            required
+                            class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                        >
+                    </div>
+                    <div>
+                        <label for="password" class="block text-sm font-medium text-gray-700">
+                            Password
+                        </label>
+                        <input 
+                            type="password" 
+                            id="password" 
+                            name="password" 
+                            required
+                            class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                        >
+                    </div>
+                </div>
+                <p class="mt-2 text-sm text-green-600">
+                    🔒 Your credentials are used only for scraping and are never stored anywhere - they exist only in memory during the job
+                </p>
+            </div>
+
+            <!-- LLM Configuration -->
+            <div class="border-t pt-6">
+                <h4 class="text-lg font-medium text-gray-900 mb-4">AI Analysis Provider</h4>
+                <div class="space-y-4">
+                    <div class="flex items-center">
+                        <input 
+                            id="llm_ollama" 
+                            name="llm_provider" 
+                            type="radio" 
+                            value="ollama" 
+                            checked
+                            class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300"
+                        >
+                        <label for="llm_ollama" class="ml-3 block text-sm font-medium text-gray-700">
+                            Local Ollama (Recommended)
+                        </label>
+                    </div>
+                    <div id="ollama-config" class="ml-7 grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label for="ollama_host" class="block text-sm font-medium text-gray-700">
+                                Ollama Host
+                            </label>
+                            <input 
+                                type="url" 
+                                id="ollama_host" 
+                                name="ollama_host" 
+                                value="http://localhost:11434"
+                                class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                            >
+                        </div>
+                        <div>
+                            <label for="ollama_model" class="block text-sm font-medium text-gray-700">
+                                Model
+                            </label>
+                            <input 
+                                type="text" 
+                                id="ollama_model" 
+                                name="ollama_model" 
+                                value="llama3.2"
+                                class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                            >
+                        </div>
+                    </div>
+
+                    <div class="flex items-center">
+                        <input 
+                            id="llm_api" 
+                            name="llm_provider" 
+                            type="radio" 
+                            value="api"
+                            class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300"
+                        >
+                        <label for="llm_api" class="ml-3 block text-sm font-medium text-gray-700">
+                            Remote Llama API
+                        </label>
+                    </div>
+                    <div id="api-config" class="ml-7 grid grid-cols-1 md:grid-cols-2 gap-4" style="display: none;">
+                        <div>
+                            <label for="llama_api_url" class="block text-sm font-medium text-gray-700">
+                                API URL
+                            </label>
+                            <input 
+                                type="url" 
+                                id="llama_api_url" 
+                                name="llama_api_url" 
+                                class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                            >
+                        </div>
+                        <div>
+                            <label for="llama_api_key" class="block text-sm font-medium text-gray-700">
+                                API Key
+                            </label>
+                            <input 
+                                type="password" 
+                                id="llama_api_key" 
+                                name="llama_api_key" 
+                                class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                            >
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Submit Button -->
+            <div class="pt-6">
+                <button 
+                    type="submit"
+                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                >
+                    Start Analysis
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+// Toggle LLM provider configs
+document.addEventListener('DOMContentLoaded', function() {
+    const ollamaRadio = document.getElementById('llm_ollama');
+    const apiRadio = document.getElementById('llm_api');
+    const ollamaConfig = document.getElementById('ollama-config');
+    const apiConfig = document.getElementById('api-config');
+
+    function toggleConfigs() {
+        if (ollamaRadio.checked) {
+            ollamaConfig.style.display = 'grid';
+            apiConfig.style.display = 'none';
+        } else {
+            ollamaConfig.style.display = 'none';
+            apiConfig.style.display = 'grid';
+        }
+    }
+
+    ollamaRadio.addEventListener('change', toggleConfigs);
+    apiRadio.addEventListener('change', toggleConfigs);
+    
+    // Handle form submission
+    document.getElementById('scraping-form').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        
+        const formData = new FormData(e.target);
+        const data = Object.fromEntries(formData.entries());
+        
+        try {
+            const response = await fetch('/api/jobs', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(data)
+            });
+            
+            if (response.ok) {
+                const result = await response.json();
+                window.location.href = `/jobs/${result.job_id}`;
+            } else {
+                const error = await response.json();
+                alert('Error: ' + error.detail);
+            }
+        } catch (error) {
+            alert('Network error: ' + error.message);
+        }
+    });
+});
+</script>
+{% endblock %}
